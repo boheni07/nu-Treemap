@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg2-binary
+python-multipart
+celery
+redis
+shapely
+GeoAlchemy2
+pillow

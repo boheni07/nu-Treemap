@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Street Tree Mapping - Kakao Map</title>
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; height: 100vh; overflow: hidden; display: flex;}
+        #map { flex-grow: 1; height: 100%; transition: margin-left 0.3s; }
+        
+        /* Sidebar Styles */
+        #sidebar {
+            width: 320px;
+            height: 100%;
+            background: #f8f9fa;
+            border-right: 1px solid #dee2e6;
+            padding: 20px;
+            box-sizing: border-box;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.05);
+            z-index: 10;
+            overflow-y: auto;
+        }
+        .sidebar-header {
+            border-bottom: 2px solid #28a745;
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+        }
+        .sidebar-header h2 { margin: 0; font-size: 1.5rem; color: #212529; }
+        .stat-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .stat-card h3 { margin: 0 0 5px 0; font-size: 0.9rem; color: #6c757d; text-transform: uppercase; }
+        .stat-card .value { font-size: 1.8rem; font-weight: bold; color: #28a745; }
+        .stat-card .unit { font-size: 0.9rem; margin-left: 5px; color: #495057; }
+
+        .customoverlay {
+            position:relative;
+            bottom:60px;
+            border-radius:6px;
+            border: 1px solid #28a745;
+            border-bottom:2px solid #218838;
+            float:left;
+            background:#fff;
+            padding: 10px;
+            box-shadow: 0px 2px 4px rgba(0,0,0,0.2);
+            min-width: 120px;
+        }
+        .customoverlay:after {
+            content:'';
+            position:absolute;
+            margin-left:-10px;
+            left:50%;
+            bottom:-10px;
+            width:20px;
+            height:10px;
+            background:url('https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/vertex_white.png')
+        }
+        .customoverlay h4 { margin: 0 0 5px 0; font-size: 14px; color: #1e7e34; }
+        .customoverlay p { margin: 2px 0; font-size: 12px; color: #555;}
+        
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.6);
+            backdrop-filter: blur(2px);
+        }
+        .modal-content {
+            background-color: #fff;
+            margin: 5% auto;
+            padding: 0;
+            border: none;
+            width: 90%;
+            max-width: 700px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        .modal-header {
+            background: #28a745;
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-header h2 { margin: 0; font-size: 1.3rem; }
+        .modal-body { padding: 20px; }
+        .close {
+            color: #fff;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            opacity: 0.8;
+        }
+        .close:hover { opacity: 1; }
+        .tree-details-img {
+            width: 100%;
+            height: 300px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .details-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .details-section h3 {
+            font-size: 1rem;
+            border-left: 4px solid #28a745;
+            padding-left: 10px;
+            margin: 0 0 10px 0;
+            color: #212529;
+        }
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 8px;
+        }
+        .detail-item {
+            display: flex;
+            justify-content: space-between;
+            background: #f8f9fa;
+            padding: 8px 12px;
+            border-radius: 4px;
+        }
+        .detail-item strong { color: #6c757d; font-size: 0.85rem; }
+        .detail-item span { font-weight: bold; color: #212529; }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .status-pending { background: #ffeeba; color: #856404; }
+        .status-processing { background: #b8daff; color: #004085; }
+        .status-completed { background: #c3e6cb; color: #155724; }
+        .status-failed { background: #f5c6cb; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div id="sidebar">
+        <div class="sidebar-header">
+            <h2>Tree Statistics</h2>
+        </div>
+        <div id="statsContent">
+            <div class="stat-card">
+                <h3>총 조사 수목</h3>
+                <div id="totalTrees" class="value">0</div>
+            </div>
+            <div class="stat-card">
+                <h3>평균 수고</h3>
+                <div id="avgHeight" class="value">0<span class="unit">m</span></div>
+            </div>
+            <div class="stat-card">
+                <h3>평균 흉고직경</h3>
+                <div id="avgDbh" class="value">0<span class="unit">cm</span></div>
+            </div>
+            <div class="stat-card">
+                <h3>AI 분석 완료율</h3>
+                <div id="aiProgress" class="value">0<span class="unit">%</span></div>
+            </div>
+        </div>
+    </div>
+    <div id="map"></div>
+    
+    <!-- Tree Details Modal -->
+    <div id="treeModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="modalTitle">수목 상세 정보</h2>
+                <span class="close" onclick="closeModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <img id="modalImage" class="tree-details-img" src="" alt="Tree Preview" style="display:none;">
+                <div id="statusLabel" style="margin-bottom:15px;"></div>
+                <div class="details-container">
+                    <div class="details-section">
+                        <h3>현장 조사 데이터</h3>
+                        <div class="details-grid" id="userDetails"></div>
+                    </div>
+                    <div class="details-section">
+                        <h3>AI 자동 분석 데이터</h3>
+                        <div class="details-grid" id="aiDetails"></div>
+                    </div>
+                </div>
+                <div style="margin-top:20px;" id="modalNotes"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Kakao Maps API with user key -->
+    <script type="text/javascript" src="//dapi.kakao.com/v2/maps/sdk.js?appkey=49eeb220329b2169ff61b6254d2000d5"></script>
+    <script>
+        var container = document.getElementById('map');
+        var options = {
+            center: new kakao.maps.LatLng(37.566826, 126.978656), // Seoul City Hall Default
+            level: 4
+        };
+
+        var map = new kakao.maps.Map(container, options);
+        var overlays = [];
+        var allTreeData = [];
+
+        // Function to create a marker and its overlay
+        function addTreeMarker(treeData) {
+            var position = new kakao.maps.LatLng(treeData.location.lat, treeData.location.lng);
+
+            // Marker Image based on DBH (Tree scale)
+            var imageSrc = 'https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/marker_number_blue.png'; // Fallback
+            var markerSize = 24 + (treeData.dimensions.dbh / 5); // Larger DBH = Larger Marker
+            
+            // For simplicity, using different marker images or colors could be done here.
+            // Using Kakao's default for now but with custom titles.
+            
+            var marker = new kakao.maps.Marker({
+                map: map,
+                position: position,
+                title: "DBH: " + treeData.dimensions.dbh + "cm"
+            });
+
+            // Create Custom Overlay content
+            var content = document.createElement('div');
+            content.className = 'customoverlay';
+            
+            var statusColor = "#28a745";
+            if (treeData.status === "pending") statusColor = "#ffc107";
+            if (treeData.status === "failed") statusColor = "#dc3545";
+            
+            content.style.borderColor = statusColor;
+            
+            content.innerHTML = `
+                <h4>수목 #${treeData.id}</h4>
+                <p>수고: ${treeData.dimensions.height}m</p>
+                <p>흉고직경: ${treeData.dimensions.dbh}cm</p>
+                <div style="font-size: 10px; color: ${statusColor}; font-weight: bold; margin-top:5px;">
+                    ${treeData.status.toUpperCase()}
+                </div>
+            `;
+            
+            // Add click event to the overlay
+            var overlayWrapper = document.createElement('div');
+            overlayWrapper.appendChild(content);
+            overlayWrapper.onclick = function() {
+                openModal(treeData);
+            };
+
+            var customOverlay = new kakao.maps.CustomOverlay({
+                map: map,
+                position: position,
+                content: overlayWrapper,
+                yAnchor: 1.15
+            });
+            
+            overlays.push(customOverlay);
+        }
+
+        // Modal Logic
+        var modal = document.getElementById("treeModal");
+        
+        function openModal(data) {
+            document.getElementById("modalTitle").innerText = "가로수 #" + data.id + " 조사 결과";
+            
+            // Status Badge
+            var statusClass = "status-" + data.status;
+            document.getElementById("statusLabel").innerHTML = `<span class="status-badge ${statusClass}">AI Status: ${data.status}</span>`;
+
+            // User Field Data
+            var userHtml = `
+                <div class="detail-item"><strong>수고</strong> <span>${data.dimensions.height} m</span></div>
+                <div class="detail-item"><strong>수관幅</strong> <span>${data.dimensions.crown_width} m</span></div>
+                <div class="detail-item"><strong>지하고</strong> <span>${data.dimensions.clear_length} m</span></div>
+                <div class="detail-item"><strong>흉고직경</strong> <span>${data.dimensions.dbh} cm</span></div>
+            `;
+            document.getElementById("userDetails").innerHTML = userHtml;
+            
+            // AI Data
+            var aiHtml = "";
+            if (data.status === "completed" && data.ai_dimensions) {
+                aiHtml = `
+                    <div class="detail-item"><strong>AI 수고</strong> <span>${data.ai_dimensions.height} m</span></div>
+                    <div class="detail-item"><strong>AI 흉고직경</strong> <span>${data.ai_dimensions.dbh} cm</span></div>
+                    <div class="detail-item"><strong>오차 (Height)</strong> <span>${(data.ai_dimensions.height - data.dimensions.height).toFixed(2)} m</span></div>
+                `;
+            } else {
+                aiHtml = `<div style="padding: 20px; text-align: center; color: #999;">${data.status === 'pending' ? '분석 대기 중...' : '분석 진행 중...'}</div>`;
+            }
+            document.getElementById("aiDetails").innerHTML = aiHtml;
+            
+            if (data.notes) {
+                document.getElementById("modalNotes").innerHTML = `<strong>특이사항:</strong><div style="background:#f1f3f5; padding:10px; border-radius:4px; margin-top:5px;">${data.notes}</div>`;
+            } else {
+                document.getElementById("modalNotes").innerHTML = "";
+            }
+
+            if (data.photo_path) {
+                var img = document.getElementById("modalImage");
+                img.src = "http://localhost:8001/" + data.photo_path.replace("\\", "/"); 
+                img.style.display = "block";
+            } else {
+                document.getElementById("modalImage").style.display = "none";
+            }
+
+            modal.style.display = "block";
+        }
+
+        function closeModal() {
+            modal.style.display = "none";
+        }
+
+        function updateSideStats(trees) {
+            if (!trees.length) return;
+            
+            var total = trees.length;
+            var sumHeight = 0;
+            var sumDbh = 0;
+            var aiDone = 0;
+            
+            trees.forEach(t => {
+                sumHeight += t.dimensions.height;
+                sumDbh += t.dimensions.dbh;
+                if (t.status === "completed") aiDone++;
+            });
+            
+            document.getElementById("totalTrees").innerText = total;
+            document.getElementById("avgHeight").innerHTML = (sumHeight / total).toFixed(1) + '<span class="unit">m</span>';
+            document.getElementById("avgDbh").innerHTML = (sumDbh / total).toFixed(1) + '<span class="unit">cm</span>';
+            document.getElementById("aiProgress").innerHTML = Math.round((aiDone / total) * 100) + '<span class="unit">%</span>';
+        }
+
+        // Close when clicking outside of modal
+        window.onclick = function(event) {
+            if (event.target == modal) {
+                closeModal();
+            }
+        }
+
+        // Fetch tree data from backend
+        function fetchTrees() {
+            fetch('http://localhost:8001/api/v1/trees/')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === "success" && data.trees) {
+                        allTreeData = data.trees;
+                        
+                        // Clear existing markers if any
+                        overlays.forEach(o => o.setMap(null));
+                        overlays = [];
+                        
+                        data.trees.forEach(tree => {
+                            addTreeMarker(tree);
+                        });
+                        
+                        updateSideStats(data.trees);
+                    }
+                })
+                .catch(error => console.error('Error fetching tree data:', error));
+        }
+
+        // Load data on start
+        fetchTrees();
+        
+        // Refresh every 30 seconds to catch AI updates
+        setInterval(fetchTrees, 30000);
+    </script>
+</body>
+</html>
